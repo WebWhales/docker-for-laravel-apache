@@ -1,5 +1,14 @@
 FROM php:8-apache
 
+#
+# Give www-data the UID and GID of the default Linux / WSL user (1000). This way the web server, the container's shell
+# and the host user all own the same files.
+#
+RUN groupmod -g 1000 www-data && \
+    usermod -u 1000 -d /home/www-data -s /bin/bash www-data && \
+    install -d -o www-data -g www-data /home/www-data && \
+    find / -xdev \( -user 33 -o -group 33 \) -exec chown -h www-data:www-data {} +
+
 # Install the packages we need
 RUN apt-get update && apt-get -y install \
     autoconf \
@@ -64,6 +73,7 @@ RUN docker-php-source delete; \
 RUN apt-get update && apt-get -y install \
     mariadb-client \
     nano \
+    sudo \
     unzip \
     xz-utils \
     ca-certificates
@@ -130,19 +140,44 @@ RUN npm -g install corepack n
 RUN corepack enable && yarn set version stable && yarn set version 4.x
 
 #
-# Install Laravel installer
+# Set up the www-data user, which is the default user of this image
 #
-RUN composer global require laravel/installer
+# - Allow passwordless sudo. This image is meant for local development only.
+# - Load the .bashrc that projects mount at /root/.bashrc, ignoring Windows line endings. This requires /root to be
+#   accessible (but not listable) by other users.
+# - Trust the html folder for all users to suppress git's "dubious ownership" warnings
+#
+RUN echo 'www-data ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/www-data && \
+    chmod 0440 /etc/sudoers.d/www-data && \
+    chmod 711 /root && \
+    printf '%s\n' '[ -r /root/.bashrc ] && . <(tr -d "\r" < /root/.bashrc)' > /home/www-data/.bashrc && \
+    chown www-data:www-data /home/www-data/.bashrc && \
+    git config --system --add safe.directory /var/www/html
 
 #
 # Setup entrypoint
 #
 COPY config/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && \
+    chmod +x /usr/local/bin/docker-entrypoint.sh
 
-ENV PATH="$PATH:/root/.config/composer/vendor/bin"
+# From here on, everything runs as www-data. The entrypoint uses sudo to start supervisord as root.
+USER www-data
+
+#
+# Install Laravel installer
+#
+RUN composer global require laravel/installer
+
+ENV PATH="$PATH:/home/www-data/.config/composer/vendor/bin"
+
+# Download the default Yarn versions (with and without a package.json) for www-data, so they are available right away
+RUN yarn --version && cd /tmp && yarn --version
 
 EXPOSE 80 443
+
+# The Apache base image uses SIGWINCH, which supervisord ignores
+STOPSIGNAL SIGTERM
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 

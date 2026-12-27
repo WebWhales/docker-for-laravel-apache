@@ -3,6 +3,13 @@
 set -e
 
 #
+# The image runs as www-data by default, but installing Node and running supervisord requires root
+#
+if [ "$(id -u)" -ne 0 ]; then
+  exec sudo -E -H "$0" "$@"
+fi
+
+#
 # Install another node version if specified as an environment variable
 #
 if [ -n "${NODE_VERSION:-}" ]; then
@@ -35,11 +42,5 @@ if [ -n "${NODE_VERSION:-}" ]; then
     corepack enable >/dev/null 2>&1 || true
   fi
 fi
-
-#
-# Add the html folder as a trusted git folder to suppress "dubious ownership" warnings
-#
-git config --global --add safe.directory /var/www/html
-
 
 exec "$@"

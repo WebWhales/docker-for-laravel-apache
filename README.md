@@ -20,6 +20,30 @@ When using our template files, follow these steps to start using this image:
 * Run `docker-compose up -d` from the root of your project directory
 
 
+## User and file permissions
+
+The `web` container's shell and commands run as `www-data`, which has UID and GID 1000. That's the same as the default
+user in WSL and on most Linux systems, so files created by the web server, the container's shell and yourself all have
+the same owner. Run `id` in WSL to check your own UID.
+
+* Use `sudo` inside the container when you need root, for example `sudo apt-get update`. You can also open a root shell
+  with `docker compose exec -u root web bash`.
+* Programs in `.docker/conf/supervisor-site.conf` run as root, unless you set `user=www-data`.
+
+### Upgrading existing projects
+
+Older versions of this image ran as root. After pulling a version that runs as `www-data`:
+
+* Recreate the container with `docker compose up -d`
+* Fix the owner of existing files once. This skips the `.docker` folder, because that can contain data of other
+  containers:
+  `docker compose exec -u root web find /var/www/html -path /var/www/html/.docker -prune -o -exec chown -h www-data:www-data {} +`
+* Copy `templates/.docker/.gitattributes` to the `.docker` folder of your project, to keep Windows line endings out of
+  the files that are used in the containers
+* Copy the `perg` and `pera` aliases from `templates/.docker/.bashrc`
+* Copy the `stop_grace_period` setting of the `web` container from `templates/docker-compose.yml`
+
+
 ## Xdebug
 
 The web container contains Xdebug. It should work out of the box, but you might need to set up some settings in your
