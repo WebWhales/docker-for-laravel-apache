@@ -1,0 +1,2 @@
+# These files are used inside Linux containers, so they always need LF line endings
+* text=auto eol=lf
