@@ -13,7 +13,10 @@ services:
     environment:
       - BOOST_PHP_EXECUTABLE_PATH=docker compose exec web php
       - LARAVEL_FOLDERS=app bootstrap config database public resources routes storage tests
-      - NODE_VERSION=${NODE_VERSION:-stable}
+      # Leave empty to use the Node LTS version of the image
+      - NODE_VERSION=${NODE_VERSION:-}
+      # Set to "off" to speed up PHP when you're not debugging
+      - XDEBUG_MODE=${XDEBUG_MODE:-debug}
     volumes:
       - ./.docker/conf/apache-site.conf:/etc/apache2/sites-available/000-default.conf
       - ./.docker/conf/php-site.ini:/usr/local/etc/php/conf.d/site.ini
@@ -23,6 +26,8 @@ services:
       - ./:/var/www/html
     ports:
       - "${APP_PORT:-8080}:80"
+      # Uncomment to use HTTPS
+      # - "${APP_SSL_PORT:-8443}:443"
       - "${HMR_PORT:-9001}:${HMR_PORT:-9001}"
     links:
       - db
