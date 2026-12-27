@@ -11,7 +11,6 @@ services:
     # Give Apache and queue workers time to finish before the container is killed
     stop_grace_period: 30s
     environment:
-      - BOOST_PHP_EXECUTABLE_PATH=docker compose exec web php
       - LARAVEL_FOLDERS=app bootstrap config database public resources routes storage tests
       # Leave empty to use the Node LTS version of the image
       - NODE_VERSION=${NODE_VERSION:-}
