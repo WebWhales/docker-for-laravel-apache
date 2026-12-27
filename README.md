@@ -104,6 +104,7 @@ To use Xdebug with PHPUnit:
   * `composer`
   * `nano`
   * `nodejs`, `npm`, `yarn` and `n`
+  * `pie`, the successor of `pecl`, to install more PHP extensions
   * `laravel/installer`
   * `supervisorctl`, for example `supervisorctl status` or `supervisorctl restart apache2`
 * Files you put in the `.docker/data/phpmyadmin/uploads` folder become available for importing within phpMyAdmin

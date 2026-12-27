@@ -35,10 +35,21 @@ RUN mkdir -p /var/log/apache2 \
              /var/www/dummy
 
 #
+# Install PIE, the successor of PECL, which PHP images no longer contain as of PHP 8.6
+#
+RUN curl -fsSL -o /usr/local/bin/pie https://github.com/php/pie/releases/latest/download/pie.phar && \
+    chmod +x /usr/local/bin/pie && \
+    pie --version
+
+#
 # Install PHP extensions
 #
 # The development packages are only needed to compile the extensions. They are removed in the same step, because removing
 # them in a later step wouldn't make the image smaller. The libraries that the extensions use are kept.
+#
+# - imagick: the latest release (3.8.1) uses XtOffsetOf, which PHP 8.6 replaced by offsetof. The CFLAGS can be removed when
+#   a newer version is released.
+# - xdebug: use the alpha version when there is no stable version for this PHP version yet
 #
 RUN set -eux; \
     buildDeps=" \
@@ -47,7 +58,9 @@ RUN set -eux; \
       libicu-dev \
       libjpeg-dev \
       libmagickwand-dev \
+      libonig-dev \
       libpng-dev \
+      libtool \
       libwebp-dev \
       libxml2-dev \
       libxslt1-dev \
@@ -66,15 +79,18 @@ RUN set -eux; \
       gettext \
       iconv \
       intl \
-      mysqli  \
+      mbstring \
+      mysqli \
       pcntl \
       pdo_mysql \
       soap \
       sockets \
       xsl \
       zip; \
-    pecl channel-update pecl.php.net; \
-    pecl install imagick redis xdebug; \
+    CFLAGS="-O2 -DXtOffsetOf=offsetof" pie install --no-interaction --skip-enable-extension imagick/imagick; \
+    pie install --no-interaction --skip-enable-extension phpredis/phpredis; \
+    pie install --no-interaction --skip-enable-extension xdebug/xdebug || \
+      pie install --no-interaction --skip-enable-extension xdebug/xdebug:@alpha; \
     docker-php-ext-enable imagick redis xdebug; \
     docker-php-source delete; \
     find "$(php-config --extension-dir)" -name '*.so' -exec ldd {} \; \
@@ -90,7 +106,7 @@ RUN set -eux; \
       | xargs apt-mark manual; \
     apt-mark auto $buildDeps; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=true; \
-    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*; \
+    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /root/.pie /root/.config/pie; \
     # Fail when an extension can't be loaded, as PHP itself only shows a warning \
     if php -v 2>&1 | grep -i 'warning'; then exit 1; fi
 
