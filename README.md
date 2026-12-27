@@ -20,10 +20,60 @@ When using our template files, follow these steps to start using this image:
 * Run `docker-compose up -d` from the root of your project directory
 
 
+## User and file permissions
+
+The `web` container's shell and commands run as `www-data`, which has UID and GID 1000. That's the same as the default
+user in WSL and on most Linux systems, so files created by the web server, the container's shell and yourself all have
+the same owner. Run `id` in WSL to check your own UID.
+
+* Use `sudo` inside the container when you need root, for example `sudo apt-get update`. You can also open a root shell
+  with `docker compose exec -u root web bash`.
+* Programs in `.docker/conf/supervisor-site.conf` run as root, unless you set `user=www-data`.
+
+### Upgrading existing projects
+
+Older versions of this image ran as root. After pulling a version that runs as `www-data`:
+
+* Recreate the container with `docker compose up -d`
+* Fix the owner of existing files once. This skips the `.docker` folder, because that can contain data of other
+  containers:
+  `docker compose exec -u root web find /var/www/html -path /var/www/html/.docker -prune -o -exec chown -h www-data:www-data {} +`
+* Copy `templates/.docker/.gitattributes` to the `.docker` folder of your project, to keep Windows line endings out of
+  the files that are used in the containers
+* Copy the `perg` and `pera` aliases from `templates/.docker/.bashrc`
+* Copy the `stop_grace_period` setting of the `web` container from `templates/docker-compose.yml`
+
+
+## Node version
+
+The image contains the Node LTS version that was the latest when the image was built. To use another version, set
+`NODE_VERSION` in the `.env` file of your project, for example `NODE_VERSION=22` or `NODE_VERSION=22.12.0`, and run
+`docker compose up -d`. If that version can't be installed, for example because you're offline, the container logs a
+warning and uses the version that is already installed.
+
+
+## PHP settings
+
+The image allows uploads up to 100 MB and sets the memory limit to 512 MB. You can override these and other settings in
+`.docker/conf/php-site.ini`. Restart the container to apply them.
+
+
+## HTTPS
+
+Each container generates its own self-signed certificate for `localhost` and `*.localhost`. To use HTTPS, uncomment the
+`APP_SSL_PORT` line in `docker-compose.yml` and browse to `https://localhost:8443`. Your browser shows a warning, because
+it doesn't trust the certificate. A new certificate is generated when the container is recreated. To use your own
+certificate, mount it as `/etc/ssl/localhost.crt` and `/etc/ssl/localhost.key`.
+
+
 ## Xdebug
 
 The web container contains Xdebug. It should work out of the box, but you might need to set up some settings in your
 IDE or browser.
+
+Xdebug makes PHP slower, even when you're not debugging. To turn it off, set `XDEBUG_MODE=off` in the `.env` file of your
+project and run `docker compose up -d`. To turn it off for a single command, use `XDEBUG_MODE=off php artisan ...`. You can
+also use other [Xdebug modes](https://xdebug.org/docs/all_settings#mode), like `XDEBUG_MODE=debug,coverage`.
 
 To use Xdebug in your browser:
 * Download a Xdebug browser extension ([example](https://chrome.google.
@@ -54,7 +104,7 @@ To use Xdebug with PHPUnit:
   * `composer`
   * `nano`
   * `nodejs`, `npm`, `yarn` and `n`
-  * `@vue/cli`
+  * `pie`, the successor of `pecl`, to install more PHP extensions
   * `laravel/installer`
-  * `supervisor`
+  * `supervisorctl`, for example `supervisorctl status` or `supervisorctl restart apache2`
 * Files you put in the `.docker/data/phpmyadmin/uploads` folder become available for importing within phpMyAdmin
